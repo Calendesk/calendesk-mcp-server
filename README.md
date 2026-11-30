@@ -51,11 +51,10 @@ claude mcp add calendesk https://mcp.calendesk.com \
 
 ### Other MCP clients (STDIO proxy)
 
-For clients that don't support HTTP transport:
+For clients that don't support HTTP transport. The proxy isn't on PyPI, so install it straight from this repository with [uv](https://docs.astral.sh/uv/):
 
 ```bash
-pip install calendesk-mcp-server
-# or: uvx calendesk-mcp-server
+uvx --from git+https://github.com/Calendesk/calendesk-mcp-server calendesk-mcp-server
 ```
 
 ```json
@@ -63,7 +62,7 @@ pip install calendesk-mcp-server
     "mcpServers": {
         "calendesk": {
             "command": "uvx",
-            "args": ["calendesk-mcp-server"],
+            "args": ["--from", "git+https://github.com/Calendesk/calendesk-mcp-server", "calendesk-mcp-server"],
             "env": {
                 "CALENDESK_API_KEY": "your-api-key",
                 "CALENDESK_TENANT": "your-tenant-id"
@@ -243,7 +242,12 @@ The assistant calls `send_notification`:
    pip install -e .
    ```
 
-4. Start the MCP Inspector (requires Node.js):
+4. Run the tests (they use a local stand-in for the gateway, no account needed):
+   ```bash
+   uv run pytest
+   ```
+
+5. Start the MCP Inspector (requires Node.js):
    ```bash
    mcp dev calendesk_mcp/server.py:mcp
    ```
