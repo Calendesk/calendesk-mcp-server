@@ -9,6 +9,7 @@ import os
 import sys
 import json
 import asyncio
+import inspect
 from typing import Optional
 
 import httpx
@@ -99,11 +100,22 @@ def _register_proxy_tool(tool_def: dict, session_id: Optional[str]):
     description = tool_def.get("description", "")
     schema = tool_def.get("inputSchema", {})
     properties = schema.get("properties", {})
+    required = set(schema.get("required", []))
 
     type_map = {"integer": int, "boolean": bool, "number": float, "array": list, "object": dict}
-    annotations = {p: type_map.get(s.get("type", "string"), str) for p, s in properties.items()}
+    # FastMCP builds each tool's argument model from the handler's signature, so the
+    # gateway's parameters have to appear there one by one; optional ones default to None.
+    parameters = []
+    for param, spec in properties.items():
+        py_type = type_map.get(spec.get("type", "string"), str)
+        if param in required:
+            parameters.append(inspect.Parameter(param, inspect.Parameter.KEYWORD_ONLY, annotation=py_type))
+        else:
+            parameters.append(inspect.Parameter(param, inspect.Parameter.KEYWORD_ONLY, default=None, annotation=Optional[py_type]))
 
     async def tool_handler(**kwargs) -> str:
+        # An optional argument the caller left out arrives as None and is not forwarded.
+        kwargs = {k: v for k, v in kwargs.items() if v is not None}
         api_key, tenant = _get_credentials()
         hdrs = _get_headers(api_key, tenant)
         if session_id:
@@ -129,7 +141,8 @@ def _register_proxy_tool(tool_def: dict, session_id: Optional[str]):
 
     tool_handler.__name__ = name
     tool_handler.__doc__ = description
-    tool_handler.__annotations__ = {**annotations, "return": str}
+    tool_handler.__signature__ = inspect.Signature(parameters=parameters, return_annotation=str)
+    tool_handler.__annotations__ = {**{p.name: p.annotation for p in parameters}, "return": str}
     mcp.tool(name=name, description=description)(tool_handler)
 
 
