@@ -14,6 +14,9 @@ dependencies = [
     "python-dotenv>=1.0.0",
 ]
 
+[dependency-groups]
+dev = ["pytest>=8"]
+
 [project.urls]
 Homepage = "https://calendesk.com"
 Repository = "https://github.com/calendesk/calendesk-mcp-server"
