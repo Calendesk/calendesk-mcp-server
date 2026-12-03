@@ -1,0 +1,34 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # The oldest Python the package supports and the newest one.
+        python-version: ["3.10", "3.14"]
+    steps:
+      # Actions are pinned to the commit of the release named in the comment.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: false
+      - name: Lint
+        run: uv run ruff check .
+      - name: Type check
+        run: uv run mypy calendesk_mcp
+      - name: Tests with coverage
+        run: |
+          uv run coverage run -m pytest
+          uv run coverage combine
+          uv run coverage report

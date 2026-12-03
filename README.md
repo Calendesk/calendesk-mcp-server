@@ -242,10 +242,16 @@ The assistant calls `send_notification`:
    pip install -e .
    ```
 
-4. Run the tests (they use a local stand-in for the gateway, no account needed):
+4. Run the checks (the tests use a local stand-in for the gateway, no account needed):
    ```bash
-   uv run pytest
+   uv run ruff check .
+   uv run mypy calendesk_mcp
+   uv run coverage run -m pytest
+   uv run coverage combine
+   uv run coverage report
    ```
+   The report fails below 70% line coverage. GitHub Actions runs the same steps on every push and pull request,
+   on Python 3.10 and 3.14.
 
 5. Start the MCP Inspector (requires Node.js):
    ```bash
