@@ -141,7 +141,8 @@ def _register_proxy_tool(tool_def: dict, session_id: Optional[str]):
 
     tool_handler.__name__ = name
     tool_handler.__doc__ = description
-    tool_handler.__signature__ = inspect.Signature(parameters=parameters, return_annotation=str)
+    # inspect.signature() reads __signature__, which function types don't declare for mypy.
+    setattr(tool_handler, "__signature__", inspect.Signature(parameters=parameters, return_annotation=str))
     tool_handler.__annotations__ = {**{p.name: p.annotation for p in parameters}, "return": str}
     mcp.tool(name=name, description=description)(tool_handler)
 
