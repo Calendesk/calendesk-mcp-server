@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "coverage>=7.10", "mypy>=2.4.1", "ruff>=0.17.6"]
 
 [project.urls]
 Homepage = "https://calendesk.com"
@@ -24,6 +24,18 @@ Issues = "https://github.com/calendesk/calendesk-mcp-server/issues"
 
 [project.scripts]
 calendesk-mcp-server = "calendesk_mcp.server:main"
+
+[tool.coverage.run]
+source = ["calendesk_mcp"]
+# The STDIO tests start the proxy as a child process; this measures it there too.
+patch = ["subprocess"]
+
+[tool.coverage.report]
+fail_under = 70
+show_missing = true
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["calendesk_mcp"]

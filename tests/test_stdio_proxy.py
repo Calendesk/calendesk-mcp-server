@@ -1,71 +1,16 @@
 """The STDIO proxy starts from a fresh install and serves the gateway's tools.
 
-A local fake gateway stands in for mcp.calendesk.com, so the tests never leave
-the machine. The proxy runs as a separate process, the way MCP clients start it.
+The fake gateway from conftest stands in for mcp.calendesk.com. The proxy runs as
+a separate process, the way MCP clients start it.
 """
 
 import json
 import os
 import subprocess
 import sys
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
-
-TOOLS = [
-    {
-        "name": "create_booking",
-        "description": "Create a booking",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"service_id": {"type": "integer"}, "note": {"type": "string"}},
-            "required": ["service_id"],
-        },
-    },
-    {
-        "name": "list_services",
-        "description": "List services",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"limit": {"type": "integer"}, "search": {"type": "string"}},
-        },
-    },
-    {
-        "name": "get_account",
-        "description": "Show the account",
-        "inputSchema": {"type": "object", "properties": {}},
-    },
-]
-
-
-class FakeGateway(BaseHTTPRequestHandler):
-    requests = []
-
-    def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        FakeGateway.requests.append((body, self.headers.get("X-Api-Key"), self.headers.get("X-Tenant")))
-        method = body.get("method")
-        if method == "initialize":
-            result = {"protocolVersion": "2025-03-26", "capabilities": {"tools": {}}, "serverInfo": {"name": "fake", "version": "1"}}
-        elif method == "tools/list":
-            result = {"tools": TOOLS}
-        elif method == "tools/call":
-            result = {"content": [{"type": "text", "text": "ran " + body["params"]["name"]}]}
-        else:
-            self.send_response(202)
-            self.end_headers()
-            return
-        payload = json.dumps({"jsonrpc": "2.0", "id": body["id"], "result": result}).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("mcp-session-id", "session-1")
-        self.send_header("Content-Length", str(len(payload)))
-        self.end_headers()
-        self.wfile.write(payload)
-
-    def log_message(self, *args):
-        pass
+from conftest import FakeGateway
 
 
 class Proxy:
@@ -105,16 +50,19 @@ class Proxy:
         return self.request("tools/call", {"name": name, "arguments": arguments})["result"]
 
     def close(self):
-        self.proc.kill()
-        self.proc.wait()
+        # Closing stdin is how an MCP client ends a STDIO server; a clean exit also lets coverage save.
+        self.proc.stdin.close()
+        try:
+            self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+            pytest.fail("proxy did not exit after its stdin closed")
 
 
 @pytest.fixture
-def proxy():
-    FakeGateway.requests = []
-    server = HTTPServer(("127.0.0.1", 0), FakeGateway)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    proxy = Proxy(f"http://127.0.0.1:{server.server_port}")
+def proxy(gateway_url):
+    proxy = Proxy(gateway_url)
     init = proxy.request("initialize", {
         "protocolVersion": "2025-03-26",
         "capabilities": {},
@@ -124,19 +72,23 @@ def proxy():
     proxy.notify("notifications/initialized")
     yield proxy
     proxy.close()
-    server.shutdown()
 
 
 def forwarded_calls():
-    return [(body["params"], key, tenant) for body, key, tenant in FakeGateway.requests if body.get("method") == "tools/call"]
+    return [
+        (r["body"]["params"], r["headers"].get("X-Api-Key"), r["headers"].get("X-Tenant"))
+        for r in FakeGateway.requests
+        if r["body"].get("method") == "tools/call"
+    ]
 
 
 def test_proxy_starts_and_lists_gateway_tools(proxy):
     tools = proxy.request("tools/list", {})["result"]["tools"]
 
     assert [t["name"] for t in tools] == ["create_booking", "list_services", "get_account"]
-    assert ({"method": "tools/list"}.items() <= FakeGateway.requests[-1][0].items())
-    assert FakeGateway.requests[-1][1:] == ("test-key", "test-tenant")
+    last = FakeGateway.requests[-1]
+    assert {"method": "tools/list"}.items() <= last["body"].items()
+    assert (last["headers"].get("X-Api-Key"), last["headers"].get("X-Tenant")) == ("test-key", "test-tenant")
 
 
 def test_required_argument_is_forwarded_and_omitted_optional_is_not(proxy):
